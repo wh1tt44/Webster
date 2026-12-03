@@ -865,6 +865,8 @@
                 }
             }
 
+            refreshTimeOptions();
+
             if (calendarPicker) calendarPicker.style.display = 'none';
             if (contactForm) contactForm.style.display = 'flex';
         }
@@ -915,8 +917,10 @@
             if (parts.length !== 2) return null;
             const start = timeToMinutes(parts[0]);
             const end = timeToMinutes(parts[1]);
-            if (start === null || end === null || end <= start) return null;
-            return { start, end };
+            if (start === null || end === null) return null;
+            const endFixed = end === 0 ? 1440 : end; // "12:00 AM" as an end means midnight
+            if (endFixed <= start) return null;
+            return { start, end: endFixed };
         }
 
         function hasClientTimeConflict(dateKey, startMins, endMins) {
@@ -930,6 +934,43 @@
             }
             return null;
         }
+
+        // Cross out times that are inside (or would run into) a busy window on the selected date
+        function refreshTimeOptions() {
+            if (!startTimeSelect || !endTimeSelect) return;
+            const busy = (monthBusyWindows[eventDateInput ? eventDateInput.value : ''] || [])
+                .map(parseLabelRangeToMinutes)
+                .filter(Boolean);
+
+            const apply = (select, isBlocked) => {
+                Array.from(select.options).forEach(opt => {
+                    const mins = timeToMinutes(opt.value);
+                    if (mins === null) return; // placeholder and N/A are left alone
+                    if (!opt.dataset.label) opt.dataset.label = opt.textContent;
+                    const blocked = isBlocked(mins);
+                    opt.disabled = blocked;
+                    opt.textContent = blocked ? `${opt.dataset.label} (unavailable)` : opt.dataset.label;
+                });
+                const chosen = select.options[select.selectedIndex];
+                if (chosen && chosen.disabled && chosen.value) select.value = '';
+            };
+
+            // Start time: its 30-minute slot must not touch a busy window
+            apply(startTimeSelect, m => busy.some(iv => m < iv.end && m + 30 > iv.start));
+
+            // End time: must be after the start and the whole range must stay clear
+            const startMins = timeToMinutes(startTimeSelect.value);
+            apply(endTimeSelect, m => {
+                if (startMins !== null) {
+                    return m <= startMins || busy.some(iv => startMins < iv.end && m > iv.start);
+                }
+                return busy.some(iv => m - 30 < iv.end && m > iv.start);
+            });
+
+            syncEventTime();
+        }
+
+        if (startTimeSelect) startTimeSelect.addEventListener('change', refreshTimeOptions);
 
         // Contact Form Submission (Google Calendar via Apps Script)
         if (contactForm) {
