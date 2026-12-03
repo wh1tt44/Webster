@@ -151,16 +151,76 @@
             });
         }
 
-        // One-tap N/A buttons (e.g. Location)
+        // Location input + one-tap N/A + autocomplete suggestions
+        const locationInput = document.getElementById('event-location');
+        const locationSuggestions = document.getElementById('location-suggestions');
+        let locationSearchTimer = null;
+
         document.querySelectorAll('.na-btn[data-na-target]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const target = document.getElementById(btn.getAttribute('data-na-target'));
                 if (target) {
                     target.value = 'N/A';
+                    if (locationSuggestions) {
+                        locationSuggestions.innerHTML = '';
+                        locationSuggestions.style.display = 'none';
+                    }
                     target.dispatchEvent(new Event('change', { bubbles: true }));
                 }
             });
         });
+
+        function renderLocationSuggestions(items) {
+            if (!locationSuggestions || !locationInput) return;
+            locationSuggestions.innerHTML = '';
+            if (!items || items.length === 0) {
+                locationSuggestions.style.display = 'none';
+                return;
+            }
+            items.slice(0, 5).forEach(label => {
+                const itemBtn = document.createElement('button');
+                itemBtn.type = 'button';
+                itemBtn.className = 'location-suggestion-item';
+                itemBtn.textContent = label;
+                itemBtn.addEventListener('click', () => {
+                    locationInput.value = label;
+                    locationSuggestions.innerHTML = '';
+                    locationSuggestions.style.display = 'none';
+                });
+                locationSuggestions.appendChild(itemBtn);
+            });
+            locationSuggestions.style.display = 'block';
+        }
+
+        if (locationInput && locationSuggestions) {
+            locationInput.addEventListener('input', () => {
+                const q = locationInput.value.trim();
+                clearTimeout(locationSearchTimer);
+                if (q.length < 3 || q.toUpperCase() === 'N/A') {
+                    locationSuggestions.innerHTML = '';
+                    locationSuggestions.style.display = 'none';
+                    return;
+                }
+                locationSearchTimer = setTimeout(async () => {
+                    try {
+                        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`;
+                        const res = await fetch(url, { headers: { Accept: 'application/json' } });
+                        if (!res.ok) return;
+                        const data = await res.json();
+                        const names = Array.isArray(data) ? data.map(d => d.display_name).filter(Boolean) : [];
+                        renderLocationSuggestions(names);
+                    } catch (_) {
+                        locationSuggestions.style.display = 'none';
+                    }
+                }, 300);
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.location-autocomplete')) {
+                    locationSuggestions.style.display = 'none';
+                }
+            });
+        }
 
         // Calendar & Form State
         const monthNames = [
