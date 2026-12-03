@@ -440,7 +440,7 @@
 
 <!-- Site Scripts -->
     <script>
-        const CALENDAR_API_URL = 'https://script.google.com/macros/s/AKfycbx2a1jhFZWQKyKznfmZV_w_SCSe88QImk-AdjkCvAi2uhxKqw0ejCnpqzr1GRG80Sxn/exec';
+        const CALENDAR_API_URL = 'https://script.google.com/macros/s/AKfycbx2dNaxzl3sERLqR-3cZtktF7hczK8Gb4DCoOn66DHFPsPQdBtvMDTfuYQCEBi6Gl45/exec';
         const CONTACT_EMAIL = 'd.whittington.work@gmail.com';
         const CONTACT_PHONE = '(563) 279-0966';
 
@@ -601,6 +601,73 @@
                 }
             });
         });
+
+        // Location autocomplete (static list of common Quad Cities venues; typing anything else is still allowed)
+        const LOCATION_OPTIONS = [
+            'Davenport RiverCenter, Davenport, IA',
+            'Modern Woodmen Park, Davenport, IA',
+            'Rhythm City Casino Resort, Davenport, IA',
+            'Putnam Museum, Davenport, IA',
+            'Vander Veer Botanical Park, Davenport, IA',
+            'Lindsay Park, Davenport, IA',
+            'Mississippi Valley Fairgrounds, Davenport, IA',
+            'Bettendorf, IA',
+            'LeClaire, IA',
+            'iWireless Center, Moline, IL',
+            'Moline, IL',
+            'Rock Island, IL',
+            'Rock Island Arsenal, IL',
+            'East Moline, IL',
+            'Muscatine, IA',
+            'Iowa City, IA',
+            'Cedar Rapids, IA',
+            'Des Moines, IA',
+            'Chicago, IL'
+        ];
+
+        const locationInput = document.getElementById('event-location');
+        const locationSuggestions = document.getElementById('location-suggestions');
+
+        function hideLocationSuggestions() {
+            if (!locationSuggestions) return;
+            locationSuggestions.style.display = 'none';
+            locationSuggestions.innerHTML = '';
+        }
+
+        function renderLocationSuggestions() {
+            if (!locationInput || !locationSuggestions) return;
+            const q = locationInput.value.trim().toLowerCase();
+            if (q.length < 2 || q === 'n/a') {
+                hideLocationSuggestions();
+                return;
+            }
+            const matches = LOCATION_OPTIONS.filter(opt => opt.toLowerCase().includes(q)).slice(0, 6);
+            if (matches.length === 0) {
+                hideLocationSuggestions();
+                return;
+            }
+            locationSuggestions.innerHTML = '';
+            matches.forEach(opt => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'location-suggestion-item';
+                item.textContent = opt;
+                item.addEventListener('mousedown', (ev) => {
+                    ev.preventDefault(); // keep focus so blur doesn't hide the list before the click lands
+                    locationInput.value = opt;
+                    hideLocationSuggestions();
+                });
+                locationSuggestions.appendChild(item);
+            });
+            locationSuggestions.style.display = 'block';
+        }
+
+        if (locationInput && locationSuggestions) {
+            locationInput.addEventListener('input', renderLocationSuggestions);
+            locationInput.addEventListener('focus', renderLocationSuggestions);
+            locationInput.addEventListener('change', hideLocationSuggestions);
+            locationInput.addEventListener('blur', () => setTimeout(hideLocationSuggestions, 120));
+        }
 
         // Calendar & Form State
         const monthNames = [
@@ -874,6 +941,12 @@
                 const startMins = startTimeSelect ? timeToMinutes(startTimeSelect.value) : null;
                 const endMins = endTimeSelect ? timeToMinutes(endTimeSelect.value) : null;
 
+                // Both times must be real times, or both must be N/A
+                if ((startMins === null) !== (endMins === null)) {
+                    showFormError('Please choose both a start and end time, or press N/A for both.');
+                    return;
+                }
+
                 if (startMins !== null && endMins !== null && endMins <= startMins) {
                     showFormError('Please choose an end time that is after the start time.');
                     return;
@@ -962,15 +1035,9 @@
                     }
                     showThankYou();
                 } catch (error) {
-                    console.error('Booking response could not be read:', error);
-                    if (thankYouBadge) thankYouBadge.textContent = selectedDateStatus === 'pending' ? 'WAITLISTED' : 'PENDING';
-                    if (thankYouTitle) thankYouTitle.textContent = selectedDateStatus === 'pending' ? "You're on the Waitlist!" : 'Thank You!';
-                    if (thankYouMessage) {
-                        thankYouMessage.textContent = selectedDateStatus === 'pending'
-                            ? 'This date has a pending request ahead of you—our team will reach out right away if it opens up.'
-                            : 'Your date request is pending—our team will review your details and be in touch within 24 hours.';
-                    }
-                    showThankYou();
+                    console.error('Booking request failed:', error);
+                    showFormError(`We couldn't send your request. Please try again, or email ${CONTACT_EMAIL} or text ${CONTACT_PHONE}.`);
+                    resetBtn();
                 }
             });
         }
@@ -1031,3 +1098,5 @@
             });
         }
     </script>
+</body>
+</html>
